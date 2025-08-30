@@ -1,0 +1,686 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Meu Roteiro - Organizador de Viagens Pessoal</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Google Fonts: Inter -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+
+    <!-- LeafletJS for Maps -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+    <!-- Chart.js for Budget Charts -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #f1f5f9; /* slate-100 */
+        }
+        #map { height: 400px; border-radius: 0.5rem; }
+        .checklist-item input:checked + span {
+            text-decoration: line-through;
+            color: #64748b; /* slate-500 */
+        }
+        .modal-backdrop {
+            background-color: rgba(0,0,0,0.5);
+            transition: opacity 0.3s ease-in-out;
+        }
+        .modal-content {
+            transition: transform 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="antialiased text-slate-800">
+
+    <div id="app" class="flex h-screen overflow-hidden">
+        <!-- Barra Lateral com a lista de viagens -->
+        <aside class="bg-white w-72 min-h-screen flex-shrink-0 border-r border-slate-200 flex flex-col">
+            <div class="p-5 border-b border-slate-200 flex items-center space-x-3">
+                <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="text-indigo-600"><path d="M10.42 2.22A4.95 4.95 0 0 0 8 5v14a4.95 4.95 0 0 0 2.42 4.22c2.02 1.22 4.6 1.13 6.58-.22s3.05-3.8 2.22-5.98L17 11l2.22-1.22c1.8-1-.98-6.58-2.22-5.98s-4.56 1.44-6.58-.22Z"/><path d="M8 5a4.95 4.95 0 0 0-2.42 4.22c-1.22 2.02-1.13 4.6.22 6.58s3.8 3.05 5.98 2.22L14 17l-1.22-2.22a4.95 4.95 0 0 0-4-2.42c-2.02-1.22-4.6-1.13-6.58.22"/></svg>
+                <h1 class="text-2xl font-bold text-slate-800">Meu Roteiro</h1>
+            </div>
+            <div class="p-4 flex-1 overflow-y-auto">
+                <button id="btn-new-trip" class="w-full bg-indigo-600 text-white px-4 py-2.5 rounded-lg shadow-md hover:bg-indigo-700 flex items-center justify-center font-semibold mb-4">
+                    <i data-lucide="plus" class="w-5 h-5 mr-2"></i>
+                    Nova Viagem
+                </button>
+                <div id="trips-list" class="space-y-2">
+                    <!-- Lista de viagens será inserida aqui -->
+                </div>
+            </div>
+             <div class="p-4 border-t border-slate-200 text-center text-xs text-slate-500">
+                <p>Seus dados são salvos localmente.</p>
+            </div>
+        </aside>
+
+        <!-- Conteúdo Principal -->
+        <main class="flex-1 overflow-y-auto">
+            <!-- Tela de Boas-Vindas -->
+            <div id="welcome-view" class="h-full flex flex-col items-center justify-center text-center p-8">
+                 <div class="bg-white p-12 rounded-xl shadow-lg border border-slate-200">
+                    <i data-lucide="map" class="w-20 h-20 text-indigo-300 mx-auto mb-6"></i>
+                    <h2 class="text-3xl font-bold text-slate-800">Bem-vindo ao Meu Roteiro!</h2>
+                    <p class="text-slate-500 mt-2 max-w-md">Seu organizador de viagens pessoal. Crie sua primeira viagem para começar a planejar sua próxima aventura.</p>
+                    <button id="btn-new-trip-welcome" class="mt-8 bg-indigo-600 text-white px-6 py-3 rounded-lg shadow-md hover:bg-indigo-700 font-semibold">
+                        Criar Primeira Viagem
+                    </button>
+                </div>
+            </div>
+
+            <!-- Tela da Viagem Selecionada -->
+            <div id="trip-view" class="hidden">
+                 <header class="sticky top-0 bg-white/80 backdrop-blur-lg border-b border-slate-200 p-4 z-10">
+                    <h2 id="trip-title" class="text-2xl font-bold text-slate-800"></h2>
+                    <p id="trip-dates" class="text-slate-500"></p>
+                </header>
+                
+                <div class="p-4 md:p-6">
+                    <!-- Abas de Navegação da Viagem -->
+                    <div class="border-b border-slate-200 mb-6">
+                        <nav id="trip-tabs" class="flex space-x-6 -mb-px">
+                            <!-- Abas serão inseridas aqui -->
+                        </nav>
+                    </div>
+
+                    <!-- Conteúdo das Abas -->
+                    <div id="trip-tab-content">
+                        <!-- Conteúdo da aba ativa será mostrado aqui -->
+                    </div>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- MODAL: Genérico -->
+    <div id="modal" class="hidden fixed inset-0 z-50 flex items-center justify-center p-4">
+        <div id="modal-backdrop" class="modal-backdrop fixed inset-0"></div>
+        <div id="modal-content" class="modal-content bg-white rounded-lg shadow-xl w-full max-w-lg m-4 z-10 transform scale-95">
+            <div class="p-6">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 id="modal-title" class="text-xl font-semibold"></h3>
+                    <button id="modal-close" class="p-1 rounded-full hover:bg-slate-200">
+                        <i data-lucide="x" class="w-5 h-5"></i>
+                    </button>
+                </div>
+                <div id="modal-body" class="max-h-[70vh] overflow-y-auto pr-2">
+                    <!-- Conteúdo do modal será injetado aqui -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+
+<script type="module">
+// =================== LÓGICA DO APLICATIVO ===================
+
+const App = {
+    // Estado da aplicação
+    state: {
+        trips: [],
+        activeTripId: null,
+        activeTab: 'itinerary' // itinerary, map, budget, checklist
+    },
+    
+    // Elementos do DOM cacheados
+    dom: {},
+    
+    // Mapa e Gráfico
+    map: null,
+    budgetChart: null,
+
+    // Inicialização
+    init() {
+        this.cacheDOM();
+        this.bindEvents();
+        this.loadState(); // Carrega dados do localStorage
+        this.render();
+        lucide.createIcons();
+    },
+
+    // Mapeia os elementos do DOM
+    cacheDOM() {
+        this.dom = {
+            // Views
+            welcomeView: document.getElementById('welcome-view'),
+            tripView: document.getElementById('trip-view'),
+            // Listas e botões
+            tripsList: document.getElementById('trips-list'),
+            btnNewTrip: document.getElementById('btn-new-trip'),
+            btnNewTripWelcome: document.getElementById('btn-new-trip-welcome'),
+            // Conteúdo da viagem
+            tripTitle: document.getElementById('trip-title'),
+            tripDates: document.getElementById('trip-dates'),
+            tripTabs: document.getElementById('trip-tabs'),
+            tripTabContent: document.getElementById('trip-tab-content'),
+            // Modal
+            modal: document.getElementById('modal'),
+            modalBackdrop: document.getElementById('modal-backdrop'),
+            modalContent: document.getElementById('modal-content'),
+            modalTitle: document.getElementById('modal-title'),
+            modalBody: document.getElementById('modal-body'),
+            modalClose: document.getElementById('modal-close'),
+        };
+    },
+
+    // Adiciona os event listeners
+    bindEvents() {
+        this.dom.btnNewTrip.addEventListener('click', () => this.showNewTripModal());
+        this.dom.btnNewTripWelcome.addEventListener('click', () => this.showNewTripModal());
+        this.dom.tripsList.addEventListener('click', e => {
+            if (e.target.closest('.trip-item')) {
+                const tripId = e.target.closest('.trip-item').dataset.id;
+                this.setActiveTrip(Number(tripId));
+            }
+        });
+        this.dom.tripTabs.addEventListener('click', e => {
+            if (e.target.closest('.tab-item')) {
+                const tab = e.target.closest('.tab-item').dataset.tab;
+                this.setActiveTab(tab);
+            }
+        });
+        this.dom.modalClose.addEventListener('click', () => this.closeModal());
+        this.dom.modalBackdrop.addEventListener('click', () => this.closeModal());
+    },
+
+    // =================== GERENCIAMENTO DE ESTADO E DADOS ===================
+
+    // Salva o estado no localStorage
+    saveState() {
+        localStorage.setItem('meuRoteiroState', JSON.stringify(this.state));
+    },
+
+    // Carrega o estado do localStorage
+    loadState() {
+        const savedState = localStorage.getItem('meuRoteiroState');
+        if (savedState) {
+            this.state = JSON.parse(savedState);
+            // Corrige datas que podem ter sido salvas como strings
+            this.state.trips.forEach(trip => {
+                if(trip.itinerary) {
+                    Object.values(trip.itinerary).flat().forEach(item => {
+                        if (item.date) item.date = new Date(item.date);
+                    });
+                }
+            });
+        }
+    },
+
+    // Define a viagem ativa
+    setActiveTrip(tripId) {
+        this.state.activeTripId = tripId;
+        this.state.activeTab = 'itinerary';
+        if (this.map) {
+            this.map.remove();
+            this.map = null;
+        }
+        this.render();
+    },
+
+    // Define a aba ativa
+    setActiveTab(tab) {
+        this.state.activeTab = tab;
+        this.render();
+    },
+
+    // =================== LÓGICA DE RENDERIZAÇÃO ===================
+    
+    // Função principal de renderização
+    render() {
+        this.renderTripsList();
+        
+        if (this.state.activeTripId) {
+            this.dom.welcomeView.classList.add('hidden');
+            this.dom.tripView.classList.remove('hidden');
+            this.renderTripView();
+        } else {
+            this.dom.welcomeView.classList.remove('hidden');
+            this.dom.tripView.classList.add('hidden');
+        }
+        lucide.createIcons();
+    },
+
+    // Renderiza a lista de viagens na barra lateral
+    renderTripsList() {
+        this.dom.tripsList.innerHTML = this.state.trips.map(trip => `
+            <div class="trip-item cursor-pointer p-3 rounded-lg ${trip.id === this.state.activeTripId ? 'bg-indigo-100' : 'hover:bg-slate-100'}" data-id="${trip.id}">
+                <p class="font-semibold text-slate-800">${trip.name}</p>
+                <p class="text-sm text-slate-500">${trip.destination}</p>
+            </div>
+        `).join('');
+    },
+
+    // Renderiza a view da viagem ativa
+    renderTripView() {
+        const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+        if (!trip) {
+            this.state.activeTripId = null;
+            this.render();
+            return;
+        }
+
+        this.dom.tripTitle.textContent = trip.name;
+        const startDate = new Date(trip.startDate + 'T00:00:00').toLocaleDateString('pt-BR');
+        const endDate = new Date(trip.endDate + 'T00:00:00').toLocaleDateString('pt-BR');
+        this.dom.tripDates.textContent = `${startDate} - ${endDate}`;
+
+        this.renderTripTabs();
+        this.renderTabContent();
+    },
+    
+    // Renderiza as abas de navegação da viagem
+    renderTripTabs() {
+        const tabs = [
+            { id: 'itinerary', name: 'Roteiro', icon: 'list-checks' },
+            { id: 'map', name: 'Mapa', icon: 'map-pin' },
+            { id: 'budget', name: 'Orçamento', icon: 'piggy-bank' },
+            { id: 'checklist', name: 'Checklist', icon: 'check-square' }
+        ];
+
+        this.dom.tripTabs.innerHTML = tabs.map(tab => `
+            <a href="#" class="tab-item flex items-center space-x-2 px-1 py-3 text-sm font-semibold border-b-2 ${this.state.activeTab === tab.id ? 'border-indigo-600 text-indigo-600' : 'border-transparent text-slate-500 hover:text-slate-700'}" data-tab="${tab.id}">
+                <i data-lucide="${tab.icon}" class="w-4 h-4"></i>
+                <span>${tab.name}</span>
+            </a>
+        `).join('');
+    },
+    
+    // Renderiza o conteúdo da aba ativa
+    renderTabContent() {
+        switch(this.state.activeTab) {
+            case 'itinerary':
+                this.renderItinerary();
+                break;
+            case 'map':
+                this.renderMap();
+                break;
+            case 'budget':
+                this.renderBudget();
+                break;
+            case 'checklist':
+                this.renderChecklist();
+                break;
+        }
+    },
+    
+    // =================== RENDERIZAÇÃO DE CONTEÚDO DAS ABAS ===================
+    
+    renderItinerary() {
+        // ... Lógica para renderizar o roteiro aqui
+        const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+        let html = '';
+
+        const startDate = new Date(trip.startDate + 'T00:00:00');
+        const endDate = new Date(trip.endDate + 'T00:00:00');
+
+        for (let d = new Date(startDate); d <= endDate; d.setDate(d.getDate() + 1)) {
+            const dateStr = d.toISOString().split('T')[0];
+            const items = trip.itinerary[dateStr] || [];
+            
+            html += `
+                <div class="mb-6">
+                    <h3 class="text-lg font-semibold text-slate-700 border-b pb-2 mb-3">${d.toLocaleDateString('pt-BR', { weekday: 'long', day: '2-digit', month: 'long' })}</h3>
+                    <div class="space-y-3">
+                        ${items.map(item => this.getItineraryItemHTML(item)).join('') || '<p class="text-sm text-slate-500">Nenhuma atividade para este dia.</p>'}
+                    </div>
+                     <button class="btn-add-item mt-3 text-indigo-600 text-sm font-semibold hover:text-indigo-800 flex items-center" data-date="${dateStr}">
+                        <i data-lucide="plus-circle" class="w-4 h-4 mr-1"></i> Adicionar Item
+                    </button>
+                </div>
+            `;
+        }
+
+        this.dom.tripTabContent.innerHTML = html;
+        this.dom.tripTabContent.querySelectorAll('.btn-add-item').forEach(btn => {
+            btn.addEventListener('click', (e) => this.showNewItineraryItemModal(e.currentTarget.dataset.date));
+        });
+        lucide.createIcons();
+    },
+    
+    getItineraryItemHTML(item) {
+        const icons = { flight: 'plane', hotel: 'bed-double', activity: 'camera', food: 'utensils', note: 'sticky-note' };
+        return `
+            <div class="flex items-start space-x-4 p-3 bg-white rounded-lg border border-slate-200">
+                <div class="flex-shrink-0 w-10 h-10 rounded-full bg-slate-100 flex items-center justify-center">
+                    <i data-lucide="${icons[item.type] || 'info'}" class="w-5 h-5 text-slate-600"></i>
+                </div>
+                <div>
+                    <p class="font-semibold">${item.title}</p>
+                    <p class="text-sm text-slate-600">${item.details || ''}</p>
+                    ${item.location ? `<p class="text-xs text-indigo-600 mt-1 flex items-center"><i data-lucide="map-pin" class="w-3 h-3 mr-1"></i>${item.location}</p>` : ''}
+                </div>
+            </div>
+        `;
+    },
+
+    async renderMap() {
+        this.dom.tripTabContent.innerHTML = `<div id="map-container" class="bg-white p-2 rounded-lg shadow-sm border"><div id="map"></div></div>`;
+        
+        if (!this.map) {
+            this.map = L.map('map').setView([0, 0], 2);
+            L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+                attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            }).addTo(this.map);
+        }
+
+        const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+        const markers = [];
+        const locations = Object.values(trip.itinerary).flat().filter(item => item.lat && item.lng);
+
+        // Limpa marcadores antigos
+        this.map.eachLayer(layer => {
+            if (layer instanceof L.Marker) {
+                this.map.removeLayer(layer);
+            }
+        });
+
+        if (locations.length > 0) {
+            locations.forEach(item => {
+                const marker = L.marker([item.lat, item.lng]).addTo(this.map)
+                    .bindPopup(`<b>${item.title}</b><br>${item.location}`);
+                markers.push(marker);
+            });
+            const group = new L.featureGroup(markers);
+            this.map.fitBounds(group.getBounds().pad(0.2));
+        } else {
+             this.map.setView([0, 0], 2);
+        }
+        
+        // Corrige um problema de renderização do mapa em abas
+        setTimeout(() => this.map.invalidateSize(), 100);
+    },
+
+    renderBudget() {
+        // ... Lógica do orçamento
+        const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+        const totalSpent = trip.expenses.reduce((sum, e) => sum + e.amount, 0);
+        const remaining = trip.budget - totalSpent;
+
+        let html = `
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4 mb-6">
+                <div class="bg-white p-4 rounded-lg border">
+                    <h4 class="text-sm font-medium text-slate-500">Orçamento Total</h4>
+                    <p class="text-2xl font-bold">R$ ${trip.budget.toFixed(2)}</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg border">
+                    <h4 class="text-sm font-medium text-slate-500">Total Gasto</h4>
+                    <p class="text-2xl font-bold text-red-500">R$ ${totalSpent.toFixed(2)}</p>
+                </div>
+                <div class="bg-white p-4 rounded-lg border">
+                    <h4 class="text-sm font-medium text-slate-500">Restante</h4>
+                    <p class="text-2xl font-bold ${remaining >= 0 ? 'text-green-600' : 'text-red-600'}">R$ ${remaining.toFixed(2)}</p>
+                </div>
+            </div>
+            <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                <div class="bg-white p-4 rounded-lg border">
+                    <h3 class="font-semibold mb-2">Despesas</h3>
+                    <div class="space-y-2 max-h-60 overflow-y-auto">
+                        ${trip.expenses.map(e => `<div class="flex justify-between text-sm"><p>${e.description}</p><p class="font-medium">R$ ${e.amount.toFixed(2)}</p></div>`).join('') || '<p class="text-sm text-slate-500">Nenhuma despesa adicionada.</p>'}
+                    </div>
+                    <button id="btn-add-expense" class="mt-4 text-indigo-600 text-sm font-semibold hover:text-indigo-800">Adicionar Despesa</button>
+                </div>
+                 <div class="bg-white p-4 rounded-lg border">
+                     <canvas id="budget-chart"></canvas>
+                </div>
+            </div>
+        `;
+        this.dom.tripTabContent.innerHTML = html;
+        document.getElementById('btn-add-expense').addEventListener('click', () => this.showNewExpenseModal());
+        
+        this.renderBudgetChart(trip.budget, totalSpent);
+    },
+
+    renderBudgetChart(budget, spent) {
+        const ctx = document.getElementById('budget-chart').getContext('2d');
+        const remaining = budget - spent;
+
+        if (this.budgetChart) {
+            this.budgetChart.destroy();
+        }
+
+        this.budgetChart = new Chart(ctx, {
+            type: 'doughnut',
+            data: {
+                labels: ['Gasto', 'Restante'],
+                datasets: [{
+                    data: [spent, Math.max(0, remaining)],
+                    backgroundColor: ['#ef4444', '#22c55e'],
+                    borderColor: '#fff',
+                    borderWidth: 4
+                }]
+            },
+            options: {
+                responsive: true,
+                plugins: {
+                    legend: { position: 'bottom' },
+                    title: { display: true, text: 'Distribuição do Orçamento' }
+                }
+            }
+        });
+    },
+
+    renderChecklist() {
+        const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+        let html = `
+            <div class="bg-white p-4 rounded-lg border">
+                 <h3 class="font-semibold mb-3">Checklist da Viagem</h3>
+                 <div id="checklist-container" class="space-y-2">
+                     ${trip.checklist.map((item, index) => `
+                        <label class="checklist-item flex items-center p-2 rounded-md hover:bg-slate-50">
+                            <input type="checkbox" class="h-4 w-4 rounded border-gray-300 text-indigo-600 focus:ring-indigo-500" ${item.done ? 'checked' : ''} data-index="${index}">
+                            <span class="ml-3 text-sm text-slate-700">${item.task}</span>
+                        </label>
+                     `).join('')}
+                 </div>
+                 <div class="mt-4">
+                     <form id="form-new-checklist-item" class="flex space-x-2">
+                         <input type="text" id="new-checklist-task" class="flex-grow block w-full px-3 py-2 bg-white border border-slate-300 rounded-md text-sm shadow-sm focus:outline-none focus:ring-indigo-500 focus:border-indigo-500" placeholder="Nova tarefa..." required>
+                         <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg text-sm font-semibold">Adicionar</button>
+                     </form>
+                 </div>
+            </div>
+        `;
+        this.dom.tripTabContent.innerHTML = html;
+
+        document.getElementById('form-new-checklist-item').addEventListener('submit', e => {
+            e.preventDefault();
+            const input = document.getElementById('new-checklist-task');
+            if (input.value.trim()) {
+                trip.checklist.push({ task: input.value.trim(), done: false });
+                this.saveState();
+                this.renderChecklist();
+            }
+        });
+        
+        document.getElementById('checklist-container').addEventListener('change', e => {
+            if (e.target.type === 'checkbox') {
+                const index = e.target.dataset.index;
+                trip.checklist[index].done = e.target.checked;
+                this.saveState();
+                this.renderChecklist();
+            }
+        });
+    },
+
+    // =================== MODAIS ===================
+
+    openModal(title, content) {
+        this.dom.modalTitle.innerHTML = title;
+        this.dom.modalBody.innerHTML = content;
+        this.dom.modal.classList.remove('hidden');
+        setTimeout(() => {
+            this.dom.modalBackdrop.classList.remove('opacity-0');
+            this.dom.modalContent.classList.remove('scale-95');
+        }, 10);
+        lucide.createIcons();
+    },
+
+    closeModal() {
+        this.dom.modalBackdrop.classList.add('opacity-0');
+        this.dom.modalContent.classList.add('scale-95');
+        setTimeout(() => {
+            this.dom.modal.classList.add('hidden');
+            this.dom.modalTitle.innerHTML = '';
+            this.dom.modalBody.innerHTML = '';
+        }, 300);
+    },
+    
+    showNewTripModal() {
+        const title = 'Criar Nova Viagem';
+        const content = `
+            <style>.input{width:100%;border:1px solid #cbd5e1;border-radius:0.375rem;padding:0.5rem 0.75rem;}.input:focus{outline:2px solid transparent;outline-offset:2px;border-color:#4f46e5;box-shadow:0 0 0 1px #4f46e5;}</style>
+            <form id="form-new-trip">
+                <div class="space-y-4">
+                    <div><label class="text-sm font-medium">Nome da Viagem</label><input type="text" id="trip-name" class="input" placeholder="Ex: Férias na Europa" required></div>
+                    <div><label class="text-sm font-medium">Destino(s)</label><input type="text" id="trip-destination" class="input" placeholder="Ex: Paris, Roma" required></div>
+                    <div class="grid grid-cols-2 gap-4">
+                        <div><label class="text-sm font-medium">Data de Início</label><input type="date" id="trip-start-date" class="input" required></div>
+                        <div><label class="text-sm font-medium">Data de Fim</label><input type="date" id="trip-end-date" class="input" required></div>
+                    </div>
+                    <div><label class="text-sm font-medium">Orçamento Total (R$)</label><input type="number" id="trip-budget" class="input" placeholder="2000.00" step="0.01" required></div>
+                </div>
+                <div class="mt-6 flex justify-end">
+                    <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold">Criar Viagem</button>
+                </div>
+            </form>
+        `;
+        this.openModal(title, content);
+        document.getElementById('form-new-trip').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newTrip = {
+                id: Date.now(),
+                name: document.getElementById('trip-name').value,
+                destination: document.getElementById('trip-destination').value,
+                startDate: document.getElementById('trip-start-date').value,
+                endDate: document.getElementById('trip-end-date').value,
+                budget: parseFloat(document.getElementById('trip-budget').value),
+                itinerary: {},
+                expenses: [],
+                checklist: []
+            };
+            this.state.trips.push(newTrip);
+            this.setActiveTrip(newTrip.id);
+            this.saveState();
+            this.closeModal();
+            this.render();
+        });
+    },
+
+    showNewItineraryItemModal(date) {
+        const title = `Adicionar Item para ${new Date(date + 'T00:00:00').toLocaleDateString('pt-BR')}`;
+        const content = `
+            <style>.input{width:100%;border:1px solid #cbd5e1;border-radius:0.375rem;padding:0.5rem 0.75rem;}.input:focus{outline:2px solid transparent;outline-offset:2px;border-color:#4f46e5;box-shadow:0 0 0 1px #4f46e5;}</style>
+            <form id="form-new-item" data-date="${date}">
+                 <div class="space-y-4">
+                     <div>
+                        <label class="text-sm font-medium">Tipo</label>
+                        <select id="item-type" class="input">
+                            <option value="activity">Atividade</option>
+                            <option value="flight">Voo</option>
+                            <option value="hotel">Hospedagem</option>
+                            <option value="food">Refeição</option>
+                            <option value="note">Nota</option>
+                        </select>
+                     </div>
+                    <div><label class="text-sm font-medium">Título</label><input type="text" id="item-title" class="input" required></div>
+                    <div><label class="text-sm font-medium">Detalhes</label><textarea id="item-details" class="input" rows="2"></textarea></div>
+                    <div><label class="text-sm font-medium">Local (para o mapa)</label><input type="text" id="item-location" class="input" placeholder="Ex: Torre Eiffel, Paris"></div>
+                 </div>
+                 <div class="mt-6 flex justify-end">
+                    <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold">Adicionar</button>
+                 </div>
+            </form>
+        `;
+        this.openModal(title, content);
+        document.getElementById('form-new-item').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const form = e.target;
+            const location = document.getElementById('item-location').value;
+            const newItem = {
+                id: Date.now(),
+                date: form.dataset.date,
+                type: document.getElementById('item-type').value,
+                title: document.getElementById('item-title').value,
+                details: document.getElementById('item-details').value,
+                location: location,
+                lat: null,
+                lng: null
+            };
+            
+            if (location) {
+                try {
+                    const response = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(location)}&format=json&limit=1`);
+                    const data = await response.json();
+                    if (data && data.length > 0) {
+                        newItem.lat = parseFloat(data[0].lat);
+                        newItem.lng = parseFloat(data[0].lon);
+                    }
+                } catch (error) {
+                    console.error("Erro ao buscar coordenadas:", error);
+                }
+            }
+
+            const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+            if (!trip.itinerary[form.dataset.date]) {
+                trip.itinerary[form.dataset.date] = [];
+            }
+            trip.itinerary[form.dataset.date].push(newItem);
+            
+            this.saveState();
+            this.closeModal();
+            this.renderItinerary();
+        });
+    },
+    
+    showNewExpenseModal() {
+        const title = 'Adicionar Nova Despesa';
+        const content = `
+             <style>.input{width:100%;border:1px solid #cbd5e1;border-radius:0.375rem;padding:0.5rem 0.75rem;}.input:focus{outline:2px solid transparent;outline-offset:2px;border-color:#4f46e5;box-shadow:0 0 0 1px #4f46e5;}</style>
+             <form id="form-new-expense">
+                <div class="space-y-4">
+                    <div><label class="text-sm font-medium">Descrição</label><input type="text" id="expense-desc" class="input" placeholder="Ex: Almoço" required></div>
+                    <div><label class="text-sm font-medium">Valor (R$)</label><input type="number" id="expense-amount" class="input" step="0.01" required></div>
+                </div>
+                <div class="mt-6 flex justify-end">
+                    <button type="submit" class="bg-indigo-600 text-white px-4 py-2 rounded-lg font-semibold">Adicionar</button>
+                </div>
+             </form>
+        `;
+        this.openModal(title, content);
+        document.getElementById('form-new-expense').addEventListener('submit', (e) => {
+            e.preventDefault();
+            const newExpense = {
+                id: Date.now(),
+                description: document.getElementById('expense-desc').value,
+                amount: parseFloat(document.getElementById('expense-amount').value),
+            };
+            const trip = this.state.trips.find(t => t.id === this.state.activeTripId);
+            trip.expenses.push(newExpense);
+            this.saveState();
+            this.closeModal();
+            this.renderBudget();
+        });
+    }
+
+};
+
+// Inicia a aplicação quando o DOM estiver pronto
+document.addEventListener('DOMContentLoaded', () => {
+    App.init();
+});
+
+</script>
+
+</body>
+</html>
